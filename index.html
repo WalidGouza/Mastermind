@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Mastermind — Break the Code</title>
+<style>
+  :root{
+    --bg: #17140f;
+    --bg-panel: #211c15;
+    --wood: #8a5a34;
+    --wood-light: #b98a53;
+    --hole: #0c0a07;
+    --ink: #efe6d6;
+    --ink-dim: #a89a82;
+    --brass: #c9a45c;
+    --black-peg: #17140f;
+    --white-peg: #f3ead8;
+    --win: #6fae6a;
+    --lose: #c0574a;
+
+    --c-red: #d84343;
+    --c-yellow: #e8b13d;
+    --c-green: #4f9e6c;
+    --c-blue: #4472b8;
+    --c-purple: #8c5cb0;
+    --c-orange: #dd8140;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: 'Courier New', ui-monospace, 'JetBrains Mono', monospace;
+    touch-action: manipulation;
+    min-height: 100%;
+  }
+
+  body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background-image:
+      radial-gradient(ellipse at top, rgba(201,164,92,0.06), transparent 60%);
+  }
+
+  .wrap {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 18px 14px 40px;
+  }
+
+  header { text-align: center; margin-bottom: 14px; }
+  .title {
+    font-size: 28px;
+    letter-spacing: 4px;
+    font-weight: 700;
+    color: var(--brass);
+    margin: 0;
+  }
+  .subtitle {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    color: var(--ink-dim);
+    font-size: 13px;
+    letter-spacing: 1px;
+    margin: 4px 0 0;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid #3a3122;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+
+  .controls-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .toggle-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .toggle-label {
+    font-size: 12px;
+    color: var(--ink-dim);
+    letter-spacing: 0.5px;
+  }
+  .switch {
+    position: relative;
+    width: 46px;
+    height: 26px;
+    flex: none;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: #443a29;
+    border-radius: 26px;
+    transition: .2s;
+    border: 1px solid #5a4c34;
+  }
+  .slider:before {
+    content: "";
+    position: absolute;
+    height: 20px; width: 20px;
+    left: 2px; top: 2px;
+    background: var(--ink-dim);
+    border-radius: 50%;
+    transition: .2s;
+  }
+  .switch input:checked + .slider { background: #5a7a4a; }
+  .switch input:checked + .slider:before { transform: translateX(20px); background: var(--win); }
+  .switch input:disabled + .slider { opacity: 0.4; cursor: not-allowed; }
+
+  .tries {
+    font-size: 13px;
+    color: var(--brass);
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .new-game-btn {
+    background: transparent;
+    border: 1px solid #5a4c34;
+    color: var(--ink-dim);
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 1px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .new-game-btn:active { background: #3a3122; }
+
+  .hint {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .hint .dot {
+    display: inline-block;
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .dot-black { background: var(--black-peg); border: 1px solid #555; }
+  .dot-white { background: var(--white-peg); border: 1px solid #999; }
+
+  /* Board */
+  .board {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-panel);
+    border: 1px solid #3a3122;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .row.active {
+    border-color: var(--brass);
+    box-shadow: 0 0 0 1px rgba(201,164,92,0.2);
+  }
+
+  .row-num {
+    font-size: 11px;
+    color: var(--ink-dim);
+    width: 16px;
+    text-align: center;
+    flex: none;
+  }
+
+  .pegs {
+    display: flex;
+    gap: 7px;
+    flex: 1;
+  }
+
+  .peg-hole {
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--hole);
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.7), inset 0 0 0 1px #2a2318;
+    display: flex; align-items: center; justify-content: center;
+    flex: none;
+    position: relative;
+  }
+
+  .peg {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    box-shadow: inset 0 -3px 4px rgba(0,0,0,0.35), inset 0 2px 3px rgba(255,255,255,0.25), 0 1px 2px rgba(0,0,0,0.5);
+    animation: drop 0.18s ease-out;
+  }
+
+  @keyframes drop {
+    from { transform: scale(0.4); opacity: 0.3; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .peg-hole.selectable {
+    cursor: pointer;
+  }
+  .peg-hole.selectable:active .peg,
+  .peg-hole.selectable:active {
+    filter: brightness(1.15);
+  }
+
+  .feedback {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 3px;
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+  .fb-peg {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+  }
+  .fb-black { background: var(--black-peg); border: 1px solid #555; }
+  .fb-white { background: var(--white-peg); border: 1px solid #999; }
+  .fb-empty { background: transparent; }
+
+  /* Palette */
+  .palette {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .swatch {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: none;
+    box-shadow: inset 0 -4px 6px rgba(0,0,0,0.35), inset 0 3px 4px rgba(255,255,255,0.25), 0 2px 4px rgba(0,0,0,0.5);
+    min-height: 44px;
+    cursor: pointer;
+  }
+  .swatch:active { transform: scale(0.92); }
+  .swatch:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+  .action-row {
+    display: flex;
+    gap: 10px;
+  }
+  .btn {
+    flex: 1;
+    font-family: inherit;
+    font-size: 14px;
+    letter-spacing: 1px;
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-weight: 700;
+  }
+  .btn-clear {
+    background: transparent;
+    border: 1px solid #5a4c34;
+    color: var(--ink-dim);
+    flex: 0 0 90px;
+  }
+  .btn-confirm {
+    background: var(--brass);
+    color: #17140f;
+  }
+  .btn-confirm:disabled {
+    background: #443a29;
+    color: #6b6050;
+    cursor: not-allowed;
+  }
+  .btn-confirm:active:not(:disabled) { filter: brightness(0.92); }
+  .btn-clear:active { background: #3a3122; }
+
+  .result {
+    text-align: center;
+    padding: 16px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    animation: drop 0.25s ease-out;
+  }
+  .result.win { background: rgba(111,174,106,0.12); border: 1px solid var(--win); }
+  .result.lose { background: rgba(192,87,74,0.12); border: 1px solid var(--lose); }
+  .result-title {
+    font-size: 20px;
+    letter-spacing: 2px;
+    margin: 0 0 8px;
+  }
+  .result.win .result-title { color: var(--win); }
+  .result.lose .result-title { color: var(--lose); }
+  .result-code {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .result-code .peg-hole { width: 30px; height: 30px; }
+  .result-code .peg { width: 22px; height: 22px; }
+  .play-again {
+    background: var(--brass);
+    color: #17140f;
+    font-family: inherit;
+    font-weight: 700;
+    letter-spacing: 1px;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    cursor: pointer;
+    margin-top: 6px;
+  }
+
+  @media (max-width: 340px) {
+    .peg-hole { width: 30px; height: 30px; }
+    .peg { width: 22px; height: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="title">MASTERMIND</h1>
+    <p class="subtitle">crack the code in 10 tries</p>
+  </header>
+
+  <div class="panel">
+    <div class="controls-row">
+      <div class="toggle-group">
+        <label class="switch">
+          <input type="checkbox" id="dupToggle" checked>
+          <span class="slider"></span>
+        </label>
+        <span class="toggle-label" id="dupLabel">duplicates on</span>
+      </div>
+      <span class="tries" id="triesLabel">TRY 1 / 10</span>
+    </div>
+    <div class="hint">
+      <span class="dot dot-black"></span>right color, right spot &nbsp;
+      <span class="dot dot-white"></span>right color, wrong spot
+    </div>
+  </div>
+
+  <div class="board" id="board"></div>
+
+  <div id="resultArea"></div>
+
+  <div class="panel" id="playPanel">
+    <div class="palette" id="palette"></div>
+    <div class="action-row">
+      <button class="btn btn-clear" id="clearBtn">CLEAR</button>
+      <button class="btn btn-confirm" id="confirmBtn" disabled>CONFIRM</button>
+    </div>
+  </div>
+
+  <button class="new-game-btn" id="newGameBtn" style="display:block; margin: 0 auto;">↺ NEW GAME</button>
+</div>
+
+<script>
+const COLORS = [
+  { id: 'red',    hex: 'var(--c-red)' },
+  { id: 'yellow', hex: 'var(--c-yellow)' },
+  { id: 'green',  hex: 'var(--c-green)' },
+  { id: 'blue',   hex: 'var(--c-blue)' },
+  { id: 'purple', hex: 'var(--c-purple)' },
+  { id: 'orange', hex: 'var(--c-orange)' },
+];
+const CODE_LENGTH = 4;
+const MAX_TRIES = 10;
+
+let secret = [];
+let guesses = [];      // array of {guess: [...], black, white}
+let currentGuess = [null, null, null, null];
+let allowDuplicates = true;
+let gameOver = false;
+
+function randomColor() {
+  return COLORS[Math.floor(Math.random() * COLORS.length)].id;
+}
+
+function generateSecret() {
+  const code = [];
+  if (allowDuplicates) {
+    for (let i = 0; i < CODE_LENGTH; i++) code.push(randomColor());
+  } else {
+    const pool = [...COLORS.map(c => c.id)];
+    for (let i = 0; i < CODE_LENGTH; i++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      code.push(pool.splice(idx, 1)[0]);
+    }
+  }
+  return code;
+}
+
+function calcFeedback(secretArr, guessArr) {
+  let black = 0;
+  const secretRemain = [];
+  const guessRemain = [];
+  for (let i = 0; i < CODE_LENGTH; i++) {
+    if (guessArr[i] === secretArr[i]) {
+      black++;
+    } else {
+      secretRemain.push(secretArr[i]);
+      guessRemain.push(guessArr[i]);
+    }
+  }
+  let white = 0;
+  const used = [];
+  guessRemain.forEach(color => {
+    const idx = secretRemain.findIndex((c, i) => c === color && !used.includes(i));
+    if (idx !== -1) {
+      used.push(idx);
+      white++;
+    }
+  });
+  return { black, white };
+}
+
+function colorHex(id) {
+  return `var(--c-${id})`;
+}
+
+function newGame() {
+  secret = generateSecret();
+  guesses = [];
+  currentGuess = [null, null, null, null];
+  gameOver = false;
+  document.getElementById('resultArea').innerHTML = '';
+  document.getElementById('playPanel').style.display = '';
+  document.getElementById('dupToggle').disabled = false;
+  render();
+}
+
+function fillNextSlot(colorId) {
+  if (gameOver) return;
+  const idx = currentGuess.findIndex(c => c === null);
+  if (idx === -1) return;
+  currentGuess[idx] = colorId;
+  render();
+}
+
+function clearSlot(idx) {
+  if (gameOver) return;
+  currentGuess[idx] = null;
+  render();
+}
+
+function clearAll() {
+  currentGuess = [null, null, null, null];
+  render();
+}
+
+function confirmGuess() {
+  if (currentGuess.includes(null) || gameOver) return;
+  const fb = calcFeedback(secret, currentGuess);
+  guesses.push({ guess: [...currentGuess], black: fb.black, white: fb.white });
+  currentGuess = [null, null, null, null];
+
+  if (fb.black === CODE_LENGTH) {
+    gameOver = true;
+    render();
+    showResult(true);
+    return;
+  }
+  if (guesses.length >= MAX_TRIES) {
+    gameOver = true;
+    render();
+    showResult(false);
+    return;
+  }
+  render();
+}
+
+function showResult(won) {
+  const area = document.getElementById('resultArea');
+  const codeHtml = secret.map(c => `
+    <div class="peg-hole">
+      <div class="peg" style="background:${colorHex(c)}"></div>
+    </div>`).join('');
+  area.innerHTML = `
+    <div class="result ${won ? 'win' : 'lose'}">
+      <p class="result-title">${won ? 'CODE CRACKED' : 'OUT OF TRIES'}</p>
+      <div>${won ? `Solved in ${guesses.length} ${guesses.length === 1 ? 'try' : 'tries'}.` : 'The code was:'}</div>
+      <div class="result-code">${codeHtml}</div>
+      <button class="play-again" id="playAgainBtn">PLAY AGAIN</button>
+    </div>`;
+  document.getElementById('playPanel').style.display = 'none';
+  document.getElementById('playAgainBtn').addEventListener('click', newGame);
+}
+
+function render() {
+  // tries label
+  const triesUsed = Math.min(guesses.length + (gameOver ? 0 : 1), MAX_TRIES);
+  document.getElementById('triesLabel').textContent =
+    gameOver ? `${guesses.length} / ${MAX_TRIES} USED` : `TRY ${guesses.length + 1} / ${MAX_TRIES}`;
+
+  // dup toggle label
+  document.getElementById('dupLabel').textContent = allowDuplicates ? 'duplicates on' : 'duplicates off';
+
+  // board
+  const board = document.getElementById('board');
+  let html = '';
+
+  // active row (current guess), only if game not over
+  if (!gameOver) {
+    html += `<div class="row active">
+      <span class="row-num">${guesses.length + 1}</span>
+      <div class="pegs">
+        ${currentGuess.map((c, i) => `
+          <div class="peg-hole selectable" onclick="clearSlot(${i})">
+            ${c ? `<div class="peg" style="background:${colorHex(c)}"></div>` : ''}
+          </div>`).join('')}
+      </div>
+      <div class="feedback"></div>
+    </div>`;
+  }
+
+  // past guesses, most recent just above active row (column-reverse handles order)
+  guesses.slice().reverse().forEach((g, revIdx) => {
+    const idx = guesses.length - revIdx;
+    const fbPegs = [];
+    for (let i = 0; i < g.black; i++) fbPegs.push('black');
+    for (let i = 0; i < g.white; i++) fbPegs.push('white');
+    while (fbPegs.length < CODE_LENGTH) fbPegs.push('empty');
+    html += `<div class="row">
+      <span class="row-num">${idx}</span>
+      <div class="pegs">
+        ${g.guess.map(c => `
+          <div class="peg-hole">
+            <div class="peg" style="background:${colorHex(c)}"></div>
+          </div>`).join('')}
+      </div>
+      <div class="feedback">
+        ${fbPegs.map(f => `<div class="fb-peg fb-${f}"></div>`).join('')}
+      </div>
+    </div>`;
+  });
+
+  board.innerHTML = html;
+
+  // palette
+  const palette = document.getElementById('palette');
+  palette.innerHTML = COLORS.map(c => `
+    <button class="swatch" style="background:${c.hex}" ${gameOver ? 'disabled' : ''} onclick="fillNextSlot('${c.id}')"></button>
+  `).join('');
+
+  // confirm button
+  document.getElementById('confirmBtn').disabled = gameOver || currentGuess.includes(null);
+}
+
+document.getElementById('dupToggle').addEventListener('change', (e) => {
+  allowDuplicates = e.target.checked;
+  render();
+  // regenerate secret to match new setting since no guesses made yet
+  secret = generateSecret();
+});
+
+document.getElementById('clearBtn').addEventListener('click', clearAll);
+document.getElementById('confirmBtn').addEventListener('click', () => {
+  confirmGuess();
+  document.getElementById('dupToggle').disabled = true;
+});
+document.getElementById('newGameBtn').addEventListener('click', newGame);
+
+newGame();
+</script>
+</body>
+</html>
