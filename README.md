@@ -1,8 +1,10 @@
 # Mastermind
 
-A phone-friendly Mastermind game. Pick 4 pegs from 6 colors, get black/white
-feedback, crack the code in 10 tries. Toggle allows/disallows duplicate
-colors in the secret code before you start guessing.
+A phone-friendly Mastermind game. Tap a peg slot to select it, then tap a
+color to place it there. Get black/white feedback, crack the code in
+10 tries. Toggle allows/disallows duplicate colors in the secret code
+before you start guessing. A colorblind mode swaps in a colorblind-safe
+palette and labels every peg with a letter (R/Y/G/B/P/O).
 
 Pure HTML/CSS/JS — no build step, no dependencies.
 

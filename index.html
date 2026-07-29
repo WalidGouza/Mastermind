@@ -8,8 +8,6 @@
   :root{
     --bg: #17140f;
     --bg-panel: #211c15;
-    --wood: #8a5a34;
-    --wood-light: #b98a53;
     --hole: #0c0a07;
     --ink: #efe6d6;
     --ink-dim: #a89a82;
@@ -18,13 +16,6 @@
     --white-peg: #f3ead8;
     --win: #6fae6a;
     --lose: #c0574a;
-
-    --c-red: #d84343;
-    --c-yellow: #e8b13d;
-    --c-green: #4f9e6c;
-    --c-blue: #4472b8;
-    --c-purple: #8c5cb0;
-    --c-orange: #dd8140;
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -81,6 +72,7 @@
     justify-content: space-between;
     gap: 10px;
   }
+  .controls-row + .controls-row { margin-top: 10px; }
 
   .toggle-group {
     display: flex;
@@ -144,7 +136,7 @@
     font-size: 11px;
     color: var(--ink-dim);
     margin-top: 8px;
-    line-height: 1.5;
+    line-height: 1.6;
   }
   .hint .dot {
     display: inline-block;
@@ -203,11 +195,18 @@
     position: relative;
   }
 
+  .peg-hole.selectable { cursor: pointer; }
+
+  .peg-hole.selected {
+    box-shadow: inset 0 2px 4px rgba(0,0,0,0.7), 0 0 0 2px var(--brass);
+  }
+
   .peg {
     width: 26px; height: 26px;
     border-radius: 50%;
     box-shadow: inset 0 -3px 4px rgba(0,0,0,0.35), inset 0 2px 3px rgba(255,255,255,0.25), 0 1px 2px rgba(0,0,0,0.5);
     animation: drop 0.18s ease-out;
+    display: flex; align-items: center; justify-content: center;
   }
 
   @keyframes drop {
@@ -215,13 +214,16 @@
     to { transform: scale(1); opacity: 1; }
   }
 
-  .peg-hole.selectable {
-    cursor: pointer;
+  .peg-label, .swatch-label {
+    font-weight: 900;
+    font-size: 12px;
+    color: #000;
+    -webkit-text-stroke: 2.5px #fff;
+    paint-order: stroke fill;
+    pointer-events: none;
+    font-family: Arial, sans-serif;
   }
-  .peg-hole.selectable:active .peg,
-  .peg-hole.selectable:active {
-    filter: brightness(1.15);
-  }
+  .swatch-label { font-size: 15px; }
 
   .feedback {
     display: grid;
@@ -254,6 +256,7 @@
     box-shadow: inset 0 -4px 6px rgba(0,0,0,0.35), inset 0 3px 4px rgba(255,255,255,0.25), 0 2px 4px rgba(0,0,0,0.5);
     min-height: 44px;
     cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
   }
   .swatch:active { transform: scale(0.92); }
   .swatch:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
@@ -352,9 +355,20 @@
       </div>
       <span class="tries" id="triesLabel">TRY 1 / 10</span>
     </div>
+    <div class="controls-row">
+      <div class="toggle-group">
+        <label class="switch">
+          <input type="checkbox" id="cbToggle">
+          <span class="slider"></span>
+        </label>
+        <span class="toggle-label">colorblind mode</span>
+      </div>
+      <button class="new-game-btn" id="newGameBtn">↺ NEW GAME</button>
+    </div>
     <div class="hint">
       <span class="dot dot-black"></span>right color, right spot &nbsp;
-      <span class="dot dot-white"></span>right color, wrong spot
+      <span class="dot dot-white"></span>right color, wrong spot<br>
+      tap a slot to select it, then tap a color to place it there
     </div>
   </div>
 
@@ -369,18 +383,16 @@
       <button class="btn btn-confirm" id="confirmBtn" disabled>CONFIRM</button>
     </div>
   </div>
-
-  <button class="new-game-btn" id="newGameBtn" style="display:block; margin: 0 auto;">↺ NEW GAME</button>
 </div>
 
 <script>
 const COLORS = [
-  { id: 'red',    hex: 'var(--c-red)' },
-  { id: 'yellow', hex: 'var(--c-yellow)' },
-  { id: 'green',  hex: 'var(--c-green)' },
-  { id: 'blue',   hex: 'var(--c-blue)' },
-  { id: 'purple', hex: 'var(--c-purple)' },
-  { id: 'orange', hex: 'var(--c-orange)' },
+  { id: 'red',    letter: 'R', hex: '#d84343', cbHex: '#D55E00' },
+  { id: 'yellow', letter: 'Y', hex: '#e8b13d', cbHex: '#F0E442' },
+  { id: 'green',  letter: 'G', hex: '#4f9e6c', cbHex: '#009E73' },
+  { id: 'blue',   letter: 'B', hex: '#4472b8', cbHex: '#0072B2' },
+  { id: 'purple', letter: 'P', hex: '#8c5cb0', cbHex: '#CC79A7' },
+  { id: 'orange', letter: 'O', hex: '#dd8140', cbHex: '#E69F00' },
 ];
 const CODE_LENGTH = 4;
 const MAX_TRIES = 10;
@@ -388,19 +400,32 @@ const MAX_TRIES = 10;
 let secret = [];
 let guesses = [];      // array of {guess: [...], black, white}
 let currentGuess = [null, null, null, null];
+let selectedSlot = 0;
 let allowDuplicates = true;
+let colorblindMode = false;
 let gameOver = false;
 
-function randomColor() {
+function colorInfo(id) {
+  return COLORS.find(c => c.id === id);
+}
+function colorHex(id) {
+  const c = colorInfo(id);
+  return colorblindMode ? c.cbHex : c.hex;
+}
+function colorLetter(id) {
+  return colorInfo(id).letter;
+}
+
+function randomColorId() {
   return COLORS[Math.floor(Math.random() * COLORS.length)].id;
 }
 
 function generateSecret() {
   const code = [];
   if (allowDuplicates) {
-    for (let i = 0; i < CODE_LENGTH; i++) code.push(randomColor());
+    for (let i = 0; i < CODE_LENGTH; i++) code.push(randomColorId());
   } else {
-    const pool = [...COLORS.map(c => c.id)];
+    const pool = COLORS.map(c => c.id);
     for (let i = 0; i < CODE_LENGTH; i++) {
       const idx = Math.floor(Math.random() * pool.length);
       code.push(pool.splice(idx, 1)[0]);
@@ -433,14 +458,19 @@ function calcFeedback(secretArr, guessArr) {
   return { black, white };
 }
 
-function colorHex(id) {
-  return `var(--c-${id})`;
+function nextEmptyIndex(fromIdx) {
+  for (let i = 1; i <= CODE_LENGTH; i++) {
+    const idx = (fromIdx + i) % CODE_LENGTH;
+    if (currentGuess[idx] === null) return idx;
+  }
+  return fromIdx;
 }
 
 function newGame() {
   secret = generateSecret();
   guesses = [];
   currentGuess = [null, null, null, null];
+  selectedSlot = 0;
   gameOver = false;
   document.getElementById('resultArea').innerHTML = '';
   document.getElementById('playPanel').style.display = '';
@@ -448,22 +478,26 @@ function newGame() {
   render();
 }
 
-function fillNextSlot(colorId) {
+function selectSlot(idx) {
   if (gameOver) return;
-  const idx = currentGuess.findIndex(c => c === null);
-  if (idx === -1) return;
-  currentGuess[idx] = colorId;
+  if (selectedSlot === idx && currentGuess[idx] !== null) {
+    currentGuess[idx] = null;
+  } else {
+    selectedSlot = idx;
+  }
   render();
 }
 
-function clearSlot(idx) {
+function selectColor(colorId) {
   if (gameOver) return;
-  currentGuess[idx] = null;
+  currentGuess[selectedSlot] = colorId;
+  selectedSlot = nextEmptyIndex(selectedSlot);
   render();
 }
 
 function clearAll() {
   currentGuess = [null, null, null, null];
+  selectedSlot = 0;
   render();
 }
 
@@ -472,6 +506,7 @@ function confirmGuess() {
   const fb = calcFeedback(secret, currentGuess);
   guesses.push({ guess: [...currentGuess], black: fb.black, white: fb.white });
   currentGuess = [null, null, null, null];
+  selectedSlot = 0;
 
   if (fb.black === CODE_LENGTH) {
     gameOver = true;
@@ -488,12 +523,15 @@ function confirmGuess() {
   render();
 }
 
+function pegHtml(colorId) {
+  if (colorId === null) return '';
+  const label = colorblindMode ? `<span class="peg-label">${colorLetter(colorId)}</span>` : '';
+  return `<div class="peg" style="background:${colorHex(colorId)}">${label}</div>`;
+}
+
 function showResult(won) {
   const area = document.getElementById('resultArea');
-  const codeHtml = secret.map(c => `
-    <div class="peg-hole">
-      <div class="peg" style="background:${colorHex(c)}"></div>
-    </div>`).join('');
+  const codeHtml = secret.map(c => `<div class="peg-hole">${pegHtml(c)}</div>`).join('');
   area.innerHTML = `
     <div class="result ${won ? 'win' : 'lose'}">
       <p class="result-title">${won ? 'CODE CRACKED' : 'OUT OF TRIES'}</p>
@@ -506,33 +544,26 @@ function showResult(won) {
 }
 
 function render() {
-  // tries label
-  const triesUsed = Math.min(guesses.length + (gameOver ? 0 : 1), MAX_TRIES);
   document.getElementById('triesLabel').textContent =
     gameOver ? `${guesses.length} / ${MAX_TRIES} USED` : `TRY ${guesses.length + 1} / ${MAX_TRIES}`;
-
-  // dup toggle label
   document.getElementById('dupLabel').textContent = allowDuplicates ? 'duplicates on' : 'duplicates off';
 
-  // board
   const board = document.getElementById('board');
   let html = '';
 
-  // active row (current guess), only if game not over
   if (!gameOver) {
     html += `<div class="row active">
       <span class="row-num">${guesses.length + 1}</span>
       <div class="pegs">
         ${currentGuess.map((c, i) => `
-          <div class="peg-hole selectable" onclick="clearSlot(${i})">
-            ${c ? `<div class="peg" style="background:${colorHex(c)}"></div>` : ''}
+          <div class="peg-hole selectable ${selectedSlot === i ? 'selected' : ''}" onclick="selectSlot(${i})">
+            ${pegHtml(c)}
           </div>`).join('')}
       </div>
       <div class="feedback"></div>
     </div>`;
   }
 
-  // past guesses, most recent just above active row (column-reverse handles order)
   guesses.slice().reverse().forEach((g, revIdx) => {
     const idx = guesses.length - revIdx;
     const fbPegs = [];
@@ -542,10 +573,7 @@ function render() {
     html += `<div class="row">
       <span class="row-num">${idx}</span>
       <div class="pegs">
-        ${g.guess.map(c => `
-          <div class="peg-hole">
-            <div class="peg" style="background:${colorHex(c)}"></div>
-          </div>`).join('')}
+        ${g.guess.map(c => `<div class="peg-hole">${pegHtml(c)}</div>`).join('')}
       </div>
       <div class="feedback">
         ${fbPegs.map(f => `<div class="fb-peg fb-${f}"></div>`).join('')}
@@ -555,21 +583,25 @@ function render() {
 
   board.innerHTML = html;
 
-  // palette
   const palette = document.getElementById('palette');
   palette.innerHTML = COLORS.map(c => `
-    <button class="swatch" style="background:${c.hex}" ${gameOver ? 'disabled' : ''} onclick="fillNextSlot('${c.id}')"></button>
+    <button class="swatch" style="background:${colorHex(c.id)}" ${gameOver ? 'disabled' : ''} onclick="selectColor('${c.id}')">
+      ${colorblindMode ? `<span class="swatch-label">${c.letter}</span>` : ''}
+    </button>
   `).join('');
 
-  // confirm button
   document.getElementById('confirmBtn').disabled = gameOver || currentGuess.includes(null);
 }
 
 document.getElementById('dupToggle').addEventListener('change', (e) => {
   allowDuplicates = e.target.checked;
-  render();
-  // regenerate secret to match new setting since no guesses made yet
   secret = generateSecret();
+  render();
+});
+
+document.getElementById('cbToggle').addEventListener('change', (e) => {
+  colorblindMode = e.target.checked;
+  render();
 });
 
 document.getElementById('clearBtn').addEventListener('click', clearAll);
